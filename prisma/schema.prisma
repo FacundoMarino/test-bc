@@ -1,0 +1,37 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountType {
+  CLIENT
+  WORKER
+}
+
+model Profile {
+  id           String       @id @db.Uuid
+  firstName    String?      @map("first_name")
+  lastName     String?      @map("last_name")
+  businessName String?      @map("business_name")
+  email        String?
+  phone        String?
+  address      String?
+  locality     String?
+  country      String?
+  photoUrl     String?      @map("photo_url")
+  aboutMe      String?      @map("about_me")
+  service      String?
+  /// { morning, afternoon, weekdays: ["monday", ...] }
+  availability Json         @default("{}")
+  hourlyRate   Decimal?     @map("hourly_rate") @db.Decimal(10, 2)
+  accountType  AccountType? @map("account_type")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("profiles")
+}
