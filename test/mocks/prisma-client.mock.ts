@@ -1,6 +1,11 @@
-export enum AccountType {
+export enum UserRole {
   CLIENT = 'CLIENT',
   WORKER = 'WORKER',
+}
+
+export enum ProfileAccountType {
+  INDEPENDENT = 'INDEPENDENT',
+  COMPANY = 'COMPANY',
 }
 
 export const Prisma = {

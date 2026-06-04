@@ -4,7 +4,8 @@ import {
   InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma/client';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { Prisma, UserRole } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { SignUpDto } from './dto/sign-up.dto';
@@ -29,15 +30,16 @@ export class AuthService {
     return value;
   }
 
-  private buildProfileData(
+  private buildProfileCreateData(
     userId: string,
     payload: SignUpDto,
   ): Prisma.ProfileCreateInput {
     const availability = (payload.availability ?? {}) as Prisma.InputJsonValue;
+    const serviceNames =
+      payload.services?.map((s) => s.trim()).filter(Boolean) ?? [];
 
     return {
-      id: userId,
-      email: payload.email,
+      user: { connect: { id: userId } },
       firstName: payload.firstName ?? null,
       lastName: payload.lastName ?? null,
       businessName: payload.businessName ?? null,
@@ -47,19 +49,42 @@ export class AuthService {
       country: payload.country ?? null,
       photoUrl: payload.photoUrl ?? null,
       aboutMe: payload.aboutMe ?? null,
-      service: payload.service ?? null,
       availability,
       hourlyRate:
         payload.hourlyRate != null
           ? new Prisma.Decimal(payload.hourlyRate)
           : null,
       accountType: payload.accountType ?? null,
+      services:
+        serviceNames.length > 0
+          ? {
+              create: serviceNames.map((name) => ({ name })),
+            }
+          : undefined,
     };
   }
 
-  private async createProfile(userId: string, payload: SignUpDto): Promise<void> {
+  private async createUserAndProfile(
+    authUser: SupabaseUser,
+    payload: SignUpDto,
+  ): Promise<void> {
+    const userId = authUser.id;
+    const emailVerified = Boolean(
+      authUser.email_confirmed_at ?? authUser.confirmed_at,
+    );
+
+    await this.prisma.user.create({
+      data: {
+        id: userId,
+        email: payload.email,
+        role: payload.role ?? UserRole.CLIENT,
+        emailVerified,
+        preferredLanguage: payload.preferredLanguage ?? null,
+      },
+    });
+
     await this.prisma.profile.create({
-      data: this.buildProfileData(userId, payload),
+      data: this.buildProfileCreateData(userId, payload),
     });
   }
 
@@ -80,7 +105,7 @@ export class AuthService {
     }
 
     if (data.user?.id) {
-      await this.createProfile(data.user.id, payload);
+      await this.createUserAndProfile(data.user, payload);
     }
 
     return {

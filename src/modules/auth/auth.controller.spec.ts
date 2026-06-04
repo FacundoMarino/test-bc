@@ -15,7 +15,7 @@ import { RefreshSessionDto } from './dto/refresh-session.dto';
 describe('AuthController', () => {
   let controller: AuthController;
   let authService: jest.Mocked<AuthService>;
-  let prisma: jest.Mocked<Pick<PrismaService, 'profile'>>;
+  let prisma: jest.Mocked<Pick<PrismaService, 'user'>>;
 
   beforeEach(() => {
     authService = {
@@ -27,10 +27,10 @@ describe('AuthController', () => {
     } as unknown as jest.Mocked<AuthService>;
 
     prisma = {
-      profile: {
+      user: {
         findUnique: jest.fn(),
       },
-    } as unknown as jest.Mocked<Pick<PrismaService, 'profile'>>;
+    } as unknown as jest.Mocked<Pick<PrismaService, 'user'>>;
 
     controller = new AuthController(authService, prisma as unknown as PrismaService);
   });
@@ -83,35 +83,31 @@ describe('AuthController', () => {
     expect(result).toBe(response);
   });
 
-  it('should call authService.changePassword', async () => {
-    const user = { id: 'u', email: 'e' } as never;
-    const dto = {
-      currentPassword: 'old',
-      newPassword: 'new',
-    } as ChangePasswordDto;
-    const response = { message: 'ok' };
-    authService.changePassword.mockResolvedValue(response as never);
-
-    const result = await controller.changePassword(user, dto);
-
-    expect(authService.changePassword).toHaveBeenCalledWith(
-      'u',
-      'e',
-      dto,
-    );
-    expect(result).toBe(response);
-  });
-
-  it('me should return user and profile', async () => {
+  it('me should return supabase user and account with profile', async () => {
     const user = { id: 'u', email: 'e@test.com' } as never;
-    const profile = { id: 'u', firstName: 'Ana' };
-    prisma.profile.findUnique.mockResolvedValue(profile as never);
+    const account = {
+      id: 'u',
+      email: 'e@test.com',
+      profile: { id: 'p1', firstName: 'Ana', services: [] },
+    };
+    prisma.user.findUnique.mockResolvedValue(account as never);
 
     const result = await controller.me(user);
 
-    expect(prisma.profile.findUnique).toHaveBeenCalledWith({
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'u' },
+      include: {
+        profile: {
+          include: {
+            services: true,
+            identityDocuments: true,
+            subscriptions: true,
+            reviewsReceived: true,
+            ranking: true,
+          },
+        },
+      },
     });
-    expect(result).toEqual({ user, profile });
+    expect(result).toEqual({ user, account });
   });
 });

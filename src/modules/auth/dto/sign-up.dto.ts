@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsEmail,
   IsEnum,
   IsNumber,
@@ -9,7 +10,10 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { AccountType } from '../../../generated/prisma/client';
+import {
+  ProfileAccountType,
+  UserRole,
+} from '../../../generated/prisma/client';
 import { ProfileAvailabilityDto } from '../../profile/dto/profile-availability.dto';
 
 export class SignUpDto {
@@ -19,6 +23,14 @@ export class SignUpDto {
   @IsString()
   @MinLength(6)
   password: string;
+
+  @IsOptional()
+  @IsEnum(UserRole)
+  role?: UserRole;
+
+  @IsOptional()
+  @IsString()
+  preferredLanguage?: string;
 
   @IsOptional()
   @IsString()
@@ -56,9 +68,11 @@ export class SignUpDto {
   @IsString()
   aboutMe?: string;
 
+  /** Service names to create on the profile (SERVICE table). */
   @IsOptional()
-  @IsString()
-  service?: string;
+  @IsArray()
+  @IsString({ each: true })
+  services?: string[];
 
   @IsOptional()
   @ValidateNested()
@@ -71,6 +85,6 @@ export class SignUpDto {
   hourlyRate?: number;
 
   @IsOptional()
-  @IsEnum(AccountType)
-  accountType?: AccountType;
+  @IsEnum(ProfileAccountType)
+  accountType?: ProfileAccountType;
 }
