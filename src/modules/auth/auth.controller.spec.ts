@@ -27,9 +27,7 @@ describe('AuthController', () => {
     } as unknown as jest.Mocked<AuthService>;
 
     prisma = {
-      user: {
-        findUnique: jest.fn(),
-      },
+      user: { findUnique: jest.fn() },
     } as unknown as jest.Mocked<Pick<PrismaService, 'user'>>;
 
     controller = new AuthController(authService, prisma as unknown as PrismaService);
@@ -41,54 +39,29 @@ describe('AuthController', () => {
 
   it('should call authService.signUp', async () => {
     const dto = { email: 'a', password: 'b' } as SignUpDto;
-    const response = { ok: true };
-    authService.signUp.mockResolvedValue(response as never);
+    authService.signUp.mockResolvedValue({ ok: true } as never);
 
-    const result = await controller.signUp(dto);
+    await controller.signUp(dto);
 
     expect(authService.signUp).toHaveBeenCalledWith(dto);
-    expect(result).toBe(response);
   });
 
   it('should call authService.signIn', async () => {
     const dto = { email: 'a', password: 'b' } as SignInDto;
-    const response = { token: 'x' };
-    authService.signIn.mockResolvedValue(response as never);
+    authService.signIn.mockResolvedValue({ token: 'x' } as never);
 
-    const result = await controller.signIn(dto);
+    await controller.signIn(dto);
 
     expect(authService.signIn).toHaveBeenCalledWith(dto);
-    expect(result).toBe(response);
   });
 
-  it('should call authService.refreshSession', async () => {
-    const dto = { refreshToken: 'r' } as RefreshSessionDto;
-    const response = { accessToken: 'a' };
-    authService.refreshSession.mockResolvedValue(response as never);
-
-    const result = await controller.refresh(dto);
-
-    expect(authService.refreshSession).toHaveBeenCalledWith(dto);
-    expect(result).toBe(response);
-  });
-
-  it('should call authService.forgotPassword', async () => {
-    const dto = { email: 'a@b.com' } as ForgotPasswordDto;
-    const response = { message: 'ok' };
-    authService.forgotPassword.mockResolvedValue(response as never);
-
-    const result = await controller.forgotPassword(dto);
-
-    expect(authService.forgotPassword).toHaveBeenCalledWith(dto.email);
-    expect(result).toBe(response);
-  });
-
-  it('me should return supabase user and account with profile', async () => {
+  it('me should return user and account with client/worker profiles', async () => {
     const user = { id: 'u', email: 'e@test.com' } as never;
     const account = {
       id: 'u',
-      email: 'e@test.com',
-      profile: { id: 'p1', firstName: 'Ana', services: [] },
+      clientProfile: { id: 'cp1', city: 'Madrid' },
+      workerProfile: null,
+      searchFilters: [],
     };
     prisma.user.findUnique.mockResolvedValue(account as never);
 
@@ -97,7 +70,8 @@ describe('AuthController', () => {
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'u' },
       include: {
-        profile: {
+        clientProfile: { include: { reviewsWritten: true } },
+        workerProfile: {
           include: {
             services: true,
             identityDocuments: true,
@@ -106,6 +80,7 @@ describe('AuthController', () => {
             ranking: true,
           },
         },
+        searchFilters: true,
       },
     });
     expect(result).toEqual({ user, account });

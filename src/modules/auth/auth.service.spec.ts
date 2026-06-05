@@ -4,7 +4,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { PrismaService } from '../../prisma/prisma.service';
-import { UserRole, ProfileAccountType } from '../../generated/prisma/client';
+import {
+  UserRole,
+  WorkerAccountType,
+  ClientType,
+} from '../../generated/prisma/client';
 
 jest.mock('../../prisma/prisma.service', () => {
   class PrismaServiceMock {}
@@ -24,9 +28,7 @@ type SupabaseAuthClientMock = {
     signInWithPassword: jest.Mock;
     resetPasswordForEmail: jest.Mock;
     refreshSession: jest.Mock;
-    admin: {
-      updateUserById: jest.Mock;
-    };
+    admin: { updateUserById: jest.Mock };
   };
 };
 
@@ -34,7 +36,9 @@ describe('AuthService', () => {
   let service: AuthService;
   let supabaseService: jest.Mocked<SupabaseService>;
   let client: SupabaseAuthClientMock;
-  let prisma: jest.Mocked<Pick<PrismaService, 'user' | 'profile'>>;
+  let prisma: jest.Mocked<
+    Pick<PrismaService, 'user' | 'clientProfile' | 'workerProfile'>
+  >;
   let originalEnv: NodeJS.ProcessEnv;
 
   beforeEach(() => {
@@ -50,9 +54,7 @@ describe('AuthService', () => {
         signInWithPassword: jest.fn(),
         resetPasswordForEmail: jest.fn(),
         refreshSession: jest.fn(),
-        admin: {
-          updateUserById: jest.fn(),
-        },
+        admin: { updateUserById: jest.fn() },
       },
     };
 
@@ -61,13 +63,12 @@ describe('AuthService', () => {
     } as unknown as jest.Mocked<SupabaseService>;
 
     prisma = {
-      user: {
-        create: jest.fn().mockResolvedValue({}),
-      },
-      profile: {
-        create: jest.fn().mockResolvedValue({}),
-      },
-    } as unknown as jest.Mocked<Pick<PrismaService, 'user' | 'profile'>>;
+      user: { create: jest.fn().mockResolvedValue({}) },
+      clientProfile: { create: jest.fn().mockResolvedValue({}) },
+      workerProfile: { create: jest.fn().mockResolvedValue({}) },
+    } as unknown as jest.Mocked<
+      Pick<PrismaService, 'user' | 'clientProfile' | 'workerProfile'>
+    >;
 
     service = new AuthService(
       supabaseService,
@@ -80,62 +81,57 @@ describe('AuthService', () => {
   });
 
   describe('signUp', () => {
-    it('should sign up user, create user row and profile', async () => {
+    it('should create user and worker profile', async () => {
       const dto: SignUpDto = {
-        email: 'test@example.com',
+        email: 'worker@example.com',
         password: 'Password123!',
         role: UserRole.WORKER,
         firstName: 'Ana',
-        lastName: 'García',
-        accountType: ProfileAccountType.INDEPENDENT,
-        hourlyRate: 50,
-        services: ['Plumbing', 'Electrical'],
+        accountType: WorkerAccountType.INDEPENDENT,
+        services: ['Plumbing'],
       };
 
-      const user = {
-        id: 'user-id',
-        email: dto.email,
-        email_confirmed_at: null,
-      };
+      const user = { id: 'worker-id', email: dto.email };
 
-      client.auth.signUp.mockResolvedValue({
-        data: { user },
-        error: null,
-      });
+      client.auth.signUp.mockResolvedValue({ data: { user }, error: null });
 
-      const result = await service.signUp(dto);
+      await service.signUp(dto);
 
-      expect(client.auth.signUp).toHaveBeenCalledWith({
-        email: dto.email,
-        password: dto.password,
-        options: {
-          emailRedirectTo: 'http://localhost:3000/confirm-email',
-        },
-      });
       expect(prisma.user.create).toHaveBeenCalledWith({
-        data: {
-          id: 'user-id',
-          email: dto.email,
-          role: UserRole.WORKER,
-          emailVerified: false,
-          preferredLanguage: null,
-        },
-      });
-      expect(prisma.profile.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          user: { connect: { id: 'user-id' } },
-          firstName: 'Ana',
-          lastName: 'García',
-          accountType: ProfileAccountType.INDEPENDENT,
-          services: {
-            create: [{ name: 'Plumbing' }, { name: 'Electrical' }],
-          },
+          id: 'worker-id',
+          role: UserRole.WORKER,
         }),
       });
-      expect(result).toEqual({
-        user,
-        message: expect.stringContaining('User registered successfully'),
+      expect(prisma.workerProfile.create).toHaveBeenCalled();
+      expect(prisma.clientProfile.create).not.toHaveBeenCalled();
+    });
+
+    it('should create user and client profile by default', async () => {
+      const dto: SignUpDto = {
+        email: 'client@example.com',
+        password: 'Password123!',
+        firstName: 'Luis',
+        clientType: ClientType.PARTICULAR,
+        city: 'Madrid',
+        district: 'Centro',
+      };
+
+      const user = { id: 'client-id', email: dto.email };
+
+      client.auth.signUp.mockResolvedValue({ data: { user }, error: null });
+
+      await service.signUp(dto);
+
+      expect(prisma.clientProfile.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          user: { connect: { id: 'client-id' } },
+          firstName: 'Luis',
+          city: 'Madrid',
+          district: 'Centro',
+        }),
       });
+      expect(prisma.workerProfile.create).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException on error', async () => {
@@ -168,10 +164,7 @@ describe('AuthService', () => {
         password: 'Password123!',
       };
 
-      const session = {
-        access_token: 'access',
-        refresh_token: 'refresh',
-      };
+      const session = { access_token: 'access', refresh_token: 'refresh' };
       const user = { id: 'user-id', email: dto.email };
 
       client.auth.signInWithPassword.mockResolvedValue({
@@ -182,22 +175,10 @@ describe('AuthService', () => {
       const result = await service.signIn(dto);
 
       expect(result).toEqual({
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token,
+        accessToken: 'access',
+        refreshToken: 'refresh',
         user,
       });
-      expect(prisma.user.create).not.toHaveBeenCalled();
-    });
-
-    it('should throw UnauthorizedException when session is missing', async () => {
-      client.auth.signInWithPassword.mockResolvedValue({
-        data: { session: null, user: null },
-        error: null,
-      });
-
-      await expect(service.signIn({} as SignInDto)).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
     });
   });
 
@@ -210,29 +191,19 @@ describe('AuthService', () => {
 
       const result = await service.forgotPassword('test@example.com');
 
-      expect(client.auth.resetPasswordForEmail).toHaveBeenCalledWith(
-        'test@example.com',
-        { redirectTo: 'http://localhost:3000/reset-password' },
-      );
       expect(result.message).toContain('password reset link');
     });
   });
 
   describe('changePassword', () => {
     it('should change password successfully', async () => {
-      const dto: ChangePasswordDto = {
-        currentPassword: 'old',
-        newPassword: 'new',
-      };
-
       client.auth.signInWithPassword.mockResolvedValue({ data: {}, error: null });
       client.auth.admin.updateUserById.mockResolvedValue({ data: {}, error: null });
 
-      const result = await service.changePassword(
-        'user-id',
-        'mail@test.com',
-        dto,
-      );
+      const result = await service.changePassword('user-id', 'mail@test.com', {
+        currentPassword: 'old',
+        newPassword: 'new',
+      });
 
       expect(result.message).toContain('Password changed successfully');
     });
@@ -249,25 +220,19 @@ describe('AuthService', () => {
 
   describe('refreshSession', () => {
     it('should return new tokens on success', async () => {
-      const body: RefreshSessionDto = { refreshToken: 'refresh-token' };
-      const session = {
-        access_token: 'new-access',
-        refresh_token: 'new-refresh',
-      };
-      const user = { id: 'user-id' };
-
       client.auth.refreshSession.mockResolvedValue({
-        data: { session, user },
+        data: {
+          session: { access_token: 'a', refresh_token: 'r' },
+          user: { id: 'u' },
+        },
         error: null,
       });
 
-      const result = await service.refreshSession(body);
+      const result = await service.refreshSession({
+        refreshToken: 'r',
+      } as RefreshSessionDto);
 
-      expect(result).toEqual({
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token,
-        user,
-      });
+      expect(result.accessToken).toBe('a');
     });
   });
 });

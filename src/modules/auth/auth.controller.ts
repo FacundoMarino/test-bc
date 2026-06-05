@@ -18,7 +18,7 @@ import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const profileInclude = {
+const workerProfileInclude = {
   services: true,
   identityDocuments: true,
   subscriptions: true,
@@ -62,16 +62,17 @@ export class AuthController {
     const account = await this.prisma.user.findUnique({
       where: { id: user.id },
       include: {
-        profile: {
-          include: profileInclude,
+        clientProfile: {
+          include: { reviewsWritten: true },
         },
+        workerProfile: {
+          include: workerProfileInclude,
+        },
+        searchFilters: true,
       },
     });
 
-    return {
-      user,
-      account,
-    };
+    return { user, account };
   }
 
   @Post('change-password')

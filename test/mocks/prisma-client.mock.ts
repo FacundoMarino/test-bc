@@ -3,7 +3,12 @@ export enum UserRole {
   WORKER = 'WORKER',
 }
 
-export enum ProfileAccountType {
+export enum ClientType {
+  PARTICULAR = 'PARTICULAR',
+  COMPANY = 'COMPANY',
+}
+
+export enum WorkerAccountType {
   INDEPENDENT = 'INDEPENDENT',
   COMPANY = 'COMPANY',
 }

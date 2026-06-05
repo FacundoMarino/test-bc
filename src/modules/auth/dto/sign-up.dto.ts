@@ -11,8 +11,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
-  ProfileAccountType,
+  ClientType,
   UserRole,
+  WorkerAccountType,
 } from '../../../generated/prisma/client';
 import { ProfileAvailabilityDto } from '../../profile/dto/profile-availability.dto';
 
@@ -32,6 +33,7 @@ export class SignUpDto {
   @IsString()
   preferredLanguage?: string;
 
+  // Shared
   @IsOptional()
   @IsString()
   firstName?: string;
@@ -42,12 +44,26 @@ export class SignUpDto {
 
   @IsOptional()
   @IsString()
-  businessName?: string;
+  phone?: string;
 
   @IsOptional()
   @IsString()
-  phone?: string;
+  businessName?: string;
 
+  // Client profile
+  @IsOptional()
+  @IsEnum(ClientType)
+  clientType?: ClientType;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  district?: string;
+
+  // Worker profile
   @IsOptional()
   @IsString()
   address?: string;
@@ -68,7 +84,6 @@ export class SignUpDto {
   @IsString()
   aboutMe?: string;
 
-  /** Service names to create on the profile (SERVICE table). */
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
@@ -85,6 +100,6 @@ export class SignUpDto {
   hourlyRate?: number;
 
   @IsOptional()
-  @IsEnum(ProfileAccountType)
-  accountType?: ProfileAccountType;
+  @IsEnum(WorkerAccountType)
+  accountType?: WorkerAccountType;
 }

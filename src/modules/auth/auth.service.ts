@@ -30,10 +30,26 @@ export class AuthService {
     return value;
   }
 
-  private buildProfileCreateData(
+  private buildClientProfileData(
     userId: string,
     payload: SignUpDto,
-  ): Prisma.ProfileCreateInput {
+  ): Prisma.ClientProfileCreateInput {
+    return {
+      user: { connect: { id: userId } },
+      firstName: payload.firstName ?? null,
+      lastName: payload.lastName ?? null,
+      phone: payload.phone ?? null,
+      clientType: payload.clientType,
+      businessName: payload.businessName ?? null,
+      city: payload.city ?? null,
+      district: payload.district ?? null,
+    };
+  }
+
+  private buildWorkerProfileData(
+    userId: string,
+    payload: SignUpDto,
+  ): Prisma.WorkerProfileCreateInput {
     const availability = (payload.availability ?? {}) as Prisma.InputJsonValue;
     const serviceNames =
       payload.services?.map((s) => s.trim()).filter(Boolean) ?? [];
@@ -69,6 +85,7 @@ export class AuthService {
     payload: SignUpDto,
   ): Promise<void> {
     const userId = authUser.id;
+    const role = payload.role ?? UserRole.CLIENT;
     const emailVerified = Boolean(
       authUser.email_confirmed_at ?? authUser.confirmed_at,
     );
@@ -77,14 +94,21 @@ export class AuthService {
       data: {
         id: userId,
         email: payload.email,
-        role: payload.role ?? UserRole.CLIENT,
+        role,
         emailVerified,
         preferredLanguage: payload.preferredLanguage ?? null,
       },
     });
 
-    await this.prisma.profile.create({
-      data: this.buildProfileCreateData(userId, payload),
+    if (role === UserRole.WORKER) {
+      await this.prisma.workerProfile.create({
+        data: this.buildWorkerProfileData(userId, payload),
+      });
+      return;
+    }
+
+    await this.prisma.clientProfile.create({
+      data: this.buildClientProfileData(userId, payload),
     });
   }
 

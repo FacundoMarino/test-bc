@@ -8,14 +8,17 @@ datasource db {
   provider = "postgresql"
 }
 
-/// App role: who uses the platform (maps to ERD USER.role). Auth credentials live in Supabase.
 enum UserRole {
   CLIENT
   WORKER
 }
 
-/// Worker profile type (maps to ERD PROFILE.account_type).
-enum ProfileAccountType {
+enum ClientType {
+  PARTICULAR
+  COMPANY
+}
+
+enum WorkerAccountType {
   INDEPENDENT
   COMPANY
 }
@@ -26,7 +29,7 @@ enum VerificationStatus {
   REJECTED
 }
 
-enum ProfileSubscriptionStatus {
+enum WorkerSubscriptionStatus {
   NONE
   ACTIVE
   PAUSED
@@ -49,6 +52,12 @@ enum SubscriptionPlan {
   ANNUAL
 }
 
+enum SearchFilterProviderType {
+  ALL
+  PARTICULAR
+  COMPANY
+}
+
 model User {
   id                String   @id @db.Uuid
   email             String   @unique
@@ -58,58 +67,78 @@ model User {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
-  profile        Profile?
-  reviewsWritten Review[] @relation("ReviewAuthor")
+  clientProfile  ClientProfile?
+  workerProfile  WorkerProfile?
+  searchFilters  SearchFilter[]
 
   @@map("users")
 }
 
-model Profile {
-  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String                    @unique @map("user_id") @db.Uuid
-  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstName          String?                   @map("first_name")
-  lastName           String?                   @map("last_name")
-  businessName       String?                   @map("business_name")
+model ClientProfile {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String     @unique @map("user_id") @db.Uuid
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName    String?    @map("first_name")
+  lastName     String?    @map("last_name")
+  phone        String?
+  clientType   ClientType @default(PARTICULAR) @map("client_type")
+  businessName String?    @map("business_name")
+  city         String?
+  district     String?
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz()
+
+  reviewsWritten Review[]
+
+  @@map("client_profiles")
+}
+
+model WorkerProfile {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String                   @unique @map("user_id") @db.Uuid
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName          String?                  @map("first_name")
+  lastName           String?                  @map("last_name")
+  businessName       String?                  @map("business_name")
   phone              String?
-  photoUrl           String?                   @map("photo_url")
-  aboutMe            String?                   @map("about_me")
+  photoUrl           String?                  @map("photo_url")
+  aboutMe            String?                  @map("about_me")
   address            String?
   locality           String?
   country            String?
-  accountType        ProfileAccountType?       @map("account_type")
-  hourlyRate         Decimal?                  @map("hourly_rate") @db.Decimal(10, 2)
+  accountType        WorkerAccountType?       @map("account_type")
+  hourlyRate         Decimal?                 @map("hourly_rate") @db.Decimal(10, 2)
   /// { morning, afternoon, weekdays: ["monday", ...] }
-  availability       Json                      @default("{}")
-  verificationStatus VerificationStatus        @default(PENDING) @map("verification_status")
-  isActive           Boolean                   @default(true) @map("is_active")
-  subscriptionStatus ProfileSubscriptionStatus @default(NONE) @map("subscription_status")
-  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz()
+  availability       Json                     @default("{}")
+  verificationStatus VerificationStatus       @default(PENDING) @map("verification_status")
+  isActive           Boolean                  @default(true) @map("is_active")
+  subscriptionStatus WorkerSubscriptionStatus @default(NONE) @map("subscription_status")
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz()
 
   services          Service[]
   identityDocuments IdentityDocument[]
   subscriptions     Subscription[]
-  reviewsReceived   Review[]           @relation("ReviewedProfile")
+  reviewsReceived   Review[]
   ranking           Ranking?
 
-  @@map("profiles")
+  @@map("worker_profiles")
 }
 
 model Service {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profileId String   @map("profile_id") @db.Uuid
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name      String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerProfileId String        @map("worker_profile_id") @db.Uuid
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  name            String
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz()
 
   @@map("services")
 }
 
 model IdentityDocument {
   id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profileId       String            @map("profile_id") @db.Uuid
-  profile         Profile           @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  workerProfileId String            @map("worker_profile_id") @db.Uuid
+  workerProfile   WorkerProfile     @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
   docType         IdentityDocType   @map("doc_type")
   fileUrl         String            @map("file_url")
   status          IdentityDocStatus @default(PENDING)
@@ -121,42 +150,60 @@ model IdentityDocument {
 }
 
 model Subscription {
-  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profileId String           @map("profile_id") @db.Uuid
-  profile   Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  plan      SubscriptionPlan
-  price     Decimal          @db.Decimal(10, 2)
-  startsAt  DateTime         @map("starts_at") @db.Timestamptz()
-  renewsAt  DateTime?        @map("renews_at") @db.Timestamptz()
-  isActive  Boolean          @default(true) @map("is_active")
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerProfileId String           @map("worker_profile_id") @db.Uuid
+  workerProfile   WorkerProfile    @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  plan            SubscriptionPlan
+  price           Decimal          @db.Decimal(10, 2)
+  startsAt        DateTime         @map("starts_at") @db.Timestamptz()
+  renewsAt        DateTime?        @map("renews_at") @db.Timestamptz()
+  isActive        Boolean          @default(true) @map("is_active")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz()
 
   @@map("subscriptions")
 }
 
 model Review {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reviewerId  String   @map("reviewer_id") @db.Uuid
-  reviewer    User     @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Cascade)
-  profileId   String   @map("profile_id") @db.Uuid
-  profile     Profile  @relation("ReviewedProfile", fields: [profileId], references: [id], onDelete: Cascade)
-  comment     String?
-  rating      Decimal  @db.Decimal(3, 2)
-  serviceType String?  @map("service_type")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientProfileId String        @map("client_profile_id") @db.Uuid
+  clientProfile   ClientProfile @relation(fields: [clientProfileId], references: [id], onDelete: Cascade)
+  workerProfileId String        @map("worker_profile_id") @db.Uuid
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  rating          Decimal       @db.Decimal(3, 2)
+  comment         String?
+  serviceType     String?       @map("service_type")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz()
 
   @@map("reviews")
 }
 
 model Ranking {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profileId  String   @unique @map("profile_id") @db.Uuid
-  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  position   Int
-  zoneRank   Int      @map("zone_rank")
-  avgRating  Decimal  @map("avg_rating") @db.Decimal(3, 2)
-  reviewCount Int     @map("review_count")
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerProfileId String        @unique @map("worker_profile_id") @db.Uuid
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  position        Int
+  zoneRank        Int           @map("zone_rank")
+  avgRating       Decimal       @map("avg_rating") @db.Decimal(3, 2)
+  reviewCount     Int           @map("review_count")
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
   @@map("rankings")
+}
+
+model SearchFilter {
+  id           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String                   @map("user_id") @db.Uuid
+  user         User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city         String?
+  district     String?
+  priceMin     Decimal?                 @map("price_min") @db.Decimal(10, 2)
+  priceMax     Decimal?                 @map("price_max") @db.Decimal(10, 2)
+  minRating    Decimal?                 @map("min_rating") @db.Decimal(3, 2)
+  verifiedOnly Boolean                  @default(false) @map("verified_only")
+  providerType SearchFilterProviderType @default(ALL) @map("provider_type")
+  services     Json                     @default("[]")
+  availability Json                     @default("{}")
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@map("search_filters")
 }
