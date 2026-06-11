@@ -58,6 +58,17 @@ enum SearchFilterProviderType {
   COMPANY
 }
 
+enum WorkerOnboardingStep {
+  PROFILE_TYPE
+  SERVICES
+  LOCATION
+  DETAILS
+  AVAILABILITY
+  PHOTO
+  IDENTITY
+  COMPLETED
+}
+
 model User {
   id                String   @id @db.Uuid
   email             String   @unique
@@ -113,6 +124,10 @@ model WorkerProfile {
   verificationStatus VerificationStatus       @default(PENDING) @map("verification_status")
   isActive           Boolean                  @default(true) @map("is_active")
   subscriptionStatus WorkerSubscriptionStatus @default(NONE) @map("subscription_status")
+  onboardingStep     WorkerOnboardingStep     @default(PROFILE_TYPE) @map("onboarding_step")
+  onboardingCompletedAt DateTime?             @map("onboarding_completed_at") @db.Timestamptz()
+  experienceYears    String?                  @map("experience_years")
+  onboardingDraft    Json                     @default("{}") @map("onboarding_draft")
   createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz()
 

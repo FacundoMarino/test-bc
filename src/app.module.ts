@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { WorkerOnboardingModule } from './modules/worker-onboarding/worker-onboarding.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { AuthModule } from './modules/auth/auth.module';
     PrismaModule,
     SupabaseModule,
     AuthModule,
+    WorkerOnboardingModule,
   ],
   controllers: [AppController],
   providers: [AppService],
