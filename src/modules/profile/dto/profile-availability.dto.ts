@@ -30,4 +30,16 @@ export class ProfileAvailabilityDto {
   @ArrayUnique()
   @IsIn(WEEKDAYS, { each: true })
   weekdays?: (typeof WEEKDAYS)[number][];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(WEEKDAYS, { each: true })
+  morningWeekdays?: (typeof WEEKDAYS)[number][];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(WEEKDAYS, { each: true })
+  afternoonWeekdays?: (typeof WEEKDAYS)[number][];
 }

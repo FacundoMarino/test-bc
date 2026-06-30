@@ -8,6 +8,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { WorkerOnboardingModule } from './modules/worker-onboarding/worker-onboarding.module';
+import { WorkerProfileModule } from './modules/profile/worker-profile.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { WorkerOnboardingModule } from './modules/worker-onboarding/worker-onboa
     SupabaseModule,
     AuthModule,
     WorkerOnboardingModule,
+    WorkerProfileModule,
   ],
   controllers: [AppController],
   providers: [AppService],
