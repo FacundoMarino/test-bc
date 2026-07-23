@@ -84,32 +84,54 @@ export class AuthService {
     authUser: SupabaseUser,
     payload: SignUpDto,
   ): Promise<void> {
-    const userId = authUser.id;
+    const supabaseUserId = authUser.id;
     const role = payload.role ?? UserRole.CLIENT;
     const emailVerified = Boolean(
       authUser.email_confirmed_at ?? authUser.confirmed_at,
     );
 
-    await this.prisma.user.create({
-      data: {
-        id: userId,
+    // Make sign-up idempotent in local DB: if email already exists, reuse it.
+    const user = await this.prisma.user.upsert({
+      where: { email: payload.email },
+      update: {
+        role,
+        emailVerified,
+        ...(payload.preferredLanguage
+          ? { preferredLanguage: payload.preferredLanguage }
+          : {}),
+      },
+      create: {
+        id: supabaseUserId,
         email: payload.email,
         role,
         emailVerified,
         preferredLanguage: payload.preferredLanguage ?? null,
       },
     });
+    const userId = user.id;
 
     if (role === UserRole.WORKER) {
-      await this.prisma.workerProfile.create({
-        data: this.buildWorkerProfileData(userId, payload),
+      const existingWorkerProfile = await this.prisma.workerProfile.findUnique({
+        where: { userId },
+        select: { id: true },
       });
+      if (!existingWorkerProfile) {
+        await this.prisma.workerProfile.create({
+          data: this.buildWorkerProfileData(userId, payload),
+        });
+      }
       return;
     }
 
-    await this.prisma.clientProfile.create({
-      data: this.buildClientProfileData(userId, payload),
+    const existingClientProfile = await this.prisma.clientProfile.findUnique({
+      where: { userId },
+      select: { id: true },
     });
+    if (!existingClientProfile) {
+      await this.prisma.clientProfile.create({
+        data: this.buildClientProfileData(userId, payload),
+      });
+    }
   }
 
   async signUp(payload: SignUpDto) {

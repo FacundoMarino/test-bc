@@ -13,6 +13,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "start:prod:docker": "node dist/main",
+    "tunnel": "ngrok http 3003",
     "docker:build": "docker build -t backend .",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
@@ -64,7 +65,11 @@
     "typescript-eslint": "^8.20.0"
   },
   "jest": {
-    "moduleFileExtensions": ["js", "json", "ts"],
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
     "rootDir": "src",
     "moduleNameMapper": {
       "^.*generated/prisma/client$": "<rootDir>/../test/mocks/prisma-client.mock.ts"
@@ -73,7 +78,9 @@
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
-    "collectCoverageFrom": ["**/*.(t|j)s"],
+    "collectCoverageFrom": [
+      "**/*.(t|j)s"
+    ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
   }

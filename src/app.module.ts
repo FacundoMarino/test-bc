@@ -9,6 +9,8 @@ import { SupabaseModule } from './supabase/supabase.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { WorkerOnboardingModule } from './modules/worker-onboarding/worker-onboarding.module';
 import { WorkerProfileModule } from './modules/profile/worker-profile.module';
+import { WorkersModule } from './modules/workers/workers.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 
 @Module({
   imports: [
@@ -21,6 +23,8 @@ import { WorkerProfileModule } from './modules/profile/worker-profile.module';
     AuthModule,
     WorkerOnboardingModule,
     WorkerProfileModule,
+    WorkersModule,
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

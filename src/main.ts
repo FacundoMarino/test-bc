@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { listenOnAvailablePort } from './common/utils/resolve-listen-port';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -29,10 +30,14 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.APP_PORT ?? process.env.PORT ?? 3001;
-  await app.listen(port);
+  const { port, preferred, usedFallback } = await listenOnAvailablePort(app);
 
   const logger = new Logger('Bootstrap');
+  if (usedFallback) {
+    logger.warn(
+      `Port ${preferred} is in use. Backend started on fallback port ${port}`,
+    );
+  }
   logger.log(`Backend auth API running on: http://localhost:${port}`);
 }
 
