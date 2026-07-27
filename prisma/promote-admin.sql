@@ -1,0 +1,3 @@
+-- Prefer: npm run prisma:seed (creates Auth user + ADMIN row with password).
+-- Manual promote only if the user already exists in Supabase Auth:
+-- UPDATE users SET role = 'ADMIN', account_status = 'ACTIVE' WHERE email = 'admin@cleanconnect.com';

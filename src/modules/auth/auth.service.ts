@@ -135,6 +135,10 @@ export class AuthService {
   }
 
   async signUp(payload: SignUpDto) {
+    if (payload.role === UserRole.ADMIN) {
+      throw new BadRequestException('Cannot self-register as ADMIN');
+    }
+
     const client = this.supabaseService.getClient();
     const emailRedirectTo = this.getRequiredEnv('EMAIL_CONFIRMATION_REDIRECT_URL');
 

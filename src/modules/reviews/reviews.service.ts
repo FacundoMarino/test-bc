@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma/client';
+import { Prisma, ReviewModerationStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateReviewDto, UpdateReviewDto } from './dto/create-review.dto';
 
@@ -30,7 +30,10 @@ export class ReviewsService {
 
   async listForWorker(workerProfileId: string): Promise<WorkerReviewItem[]> {
     const reviews = await this.prisma.review.findMany({
-      where: { workerProfileId },
+      where: {
+        workerProfileId,
+        moderationStatus: ReviewModerationStatus.VISIBLE,
+      },
       include: {
         clientProfile: { select: { firstName: true, lastName: true } },
       },
@@ -192,7 +195,10 @@ export class ReviewsService {
 
   private async recalcRanking(workerProfileId: string): Promise<void> {
     const agg = await this.prisma.review.aggregate({
-      where: { workerProfileId },
+      where: {
+        workerProfileId,
+        moderationStatus: ReviewModerationStatus.VISIBLE,
+      },
       _avg: { rating: true },
       _count: { id: true },
     });

@@ -11,6 +11,8 @@ import { WorkerOnboardingModule } from './modules/worker-onboarding/worker-onboa
 import { WorkerProfileModule } from './modules/profile/worker-profile.module';
 import { WorkersModule } from './modules/workers/workers.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { LocationsModule } from './modules/locations/locations.module';
 
 @Module({
   imports: [
@@ -25,6 +27,8 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
     WorkerProfileModule,
     WorkersModule,
     ReviewsModule,
+    AdminModule,
+    LocationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
