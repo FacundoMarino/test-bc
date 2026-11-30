@@ -5,6 +5,7 @@ import {
   VerificationStatus,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { IdentityVerificationService } from '../identity-verification/identity-verification.service';
 import {
   ListVerificationsDto,
   RejectVerificationDto,
@@ -24,7 +25,10 @@ function displayName(profile: {
 
 @Injectable()
 export class AdminVerificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly identityVerification: IdentityVerificationService,
+  ) {}
 
   async list(query: ListVerificationsDto) {
     const where: Prisma.WorkerProfileWhereInput = {};
@@ -53,6 +57,11 @@ export class AdminVerificationsService {
       include: {
         services: true,
         identityDocuments: { orderBy: { submittedAt: 'desc' } },
+        identityVerificationSessions: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { status: true },
+        },
         user: { select: { email: true, accountStatus: true, createdAt: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -72,15 +81,22 @@ export class AdminVerificationsService {
       telefono: p.phone,
       photoUrl: p.photoUrl,
       accountStatus: p.user.accountStatus,
+      namirialStatus: p.identityVerificationSessions[0]?.status ?? null,
     }));
   }
 
   async getById(workerProfileId: string) {
+    await this.identityVerification.tryRefreshLatest(workerProfileId);
+
     const p = await this.prisma.workerProfile.findUnique({
       where: { id: workerProfileId },
       include: {
         services: true,
         identityDocuments: { orderBy: { submittedAt: 'desc' } },
+        identityVerificationSessions: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
         user: { select: { email: true, accountStatus: true, createdAt: true } },
         ranking: true,
       },
@@ -124,6 +140,12 @@ export class AdminVerificationsService {
             avgRating: Number(p.ranking.avgRating),
             reviewCount: p.ranking.reviewCount,
           }
+        : null,
+      identidad: p.identityVerificationSessions[0]
+        ? this.identityVerification.toAdminView(
+            p.identityVerificationSessions[0],
+            p.verificationStatus,
+          )
         : null,
     };
   }

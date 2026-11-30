@@ -30,6 +30,13 @@ export class AdminVerificationsController {
     return this.verificationsService.getById(workerProfileId);
   }
 
+  @Post(':workerProfileId/sync-identity')
+  syncIdentity(
+    @Param('workerProfileId', ParseUUIDPipe) workerProfileId: string,
+  ) {
+    return this.verificationsService.getById(workerProfileId);
+  }
+
   @Post(':workerProfileId/approve')
   approve(@Param('workerProfileId', ParseUUIDPipe) workerProfileId: string) {
     return this.verificationsService.approve(workerProfileId);

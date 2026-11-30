@@ -81,7 +81,7 @@ describe('WorkerOnboardingService', () => {
     expect(result.verificationStatus).toBe('PENDING');
   });
 
-  it('should complete onboarding, keep verification pending and create identity document', async () => {
+  it('keeps the worker on identity until Namirial finishes', async () => {
     const profileId = 'wp1';
     const tx = {
       service: {
@@ -90,6 +90,9 @@ describe('WorkerOnboardingService', () => {
       },
       workerProfile: { update: jest.fn() },
       identityDocument: { create: jest.fn() },
+      identityVerificationSession: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
     };
 
     prisma.user.findUnique.mockResolvedValue({
@@ -121,8 +124,8 @@ describe('WorkerOnboardingService', () => {
     prisma.$transaction.mockImplementation(async (fn) => fn(tx));
 
     prisma.workerProfile.findUniqueOrThrow.mockResolvedValue({
-      onboardingStep: 'COMPLETED',
-      onboardingCompletedAt: new Date('2026-06-04T12:00:00.000Z'),
+      onboardingStep: 'IDENTITY',
+      onboardingCompletedAt: null,
       verificationStatus: 'PENDING',
       subscriptionStatus: 'NONE',
       accountType: null,
@@ -150,19 +153,12 @@ describe('WorkerOnboardingService', () => {
     expect(tx.workerProfile.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          onboardingStep: 'COMPLETED',
-          verificationStatus: 'PENDING',
+          onboardingStep: 'IDENTITY',
         }),
       }),
     );
-    expect(tx.identityDocument.create).toHaveBeenCalledWith({
-      data: {
-        workerProfileId: profileId,
-        docType: 'DNI',
-        fileUrl: 'pending-upload',
-      },
-    });
-    expect(result.completed).toBe(true);
+    expect(tx.identityDocument.create).not.toHaveBeenCalled();
+    expect(result.completed).toBe(false);
     expect(result.verificationStatus).toBe('PENDING');
   });
 });

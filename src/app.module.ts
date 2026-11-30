@@ -13,6 +13,9 @@ import { WorkersModule } from './modules/workers/workers.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { LocationsModule } from './modules/locations/locations.module';
+import { BillingModule } from './modules/billing/billing.module';
+import { ContactsModule } from './modules/contacts/contacts.module';
+import { IdentityVerificationModule } from './modules/identity-verification/identity-verification.module';
 
 @Module({
   imports: [
@@ -29,6 +32,9 @@ import { LocationsModule } from './modules/locations/locations.module';
     ReviewsModule,
     AdminModule,
     LocationsModule,
+    BillingModule,
+    ContactsModule,
+    IdentityVerificationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -135,18 +135,23 @@ export class AuthService {
   }
 
   async signUp(payload: SignUpDto) {
-    if (payload.role === UserRole.ADMIN) {
+    if (payload.role === 'ADMIN') {
       throw new BadRequestException('Cannot self-register as ADMIN');
     }
 
     const client = this.supabaseService.getClient();
     const emailRedirectTo = this.getRequiredEnv('EMAIL_CONFIRMATION_REDIRECT_URL');
 
-    const { data, error } = await client.auth.signUp({
+    // Con SERVICE_ROLE, auth.signUp() suele auto-confirmar y no manda el mail.
+    // Creamos el usuario sin confirmar y forzamos el correo de activación.
+    const { data, error } = await client.auth.admin.createUser({
       email: payload.email,
       password: payload.password,
-      options: {
-        emailRedirectTo,
+      email_confirm: false,
+      user_metadata: {
+        role: payload.role ?? UserRole.CLIENT,
+        first_name: payload.firstName ?? null,
+        last_name: payload.lastName ?? null,
       },
     });
 
@@ -154,15 +159,76 @@ export class AuthService {
       throw new UnauthorizedException(error.message);
     }
 
-    if (data.user?.id) {
-      await this.createUserAndProfile(data.user, payload);
+    if (!data.user?.id) {
+      throw new UnauthorizedException('User registration failed');
     }
+
+    await this.createUserAndProfile(data.user, payload);
+    await this.sendSignupConfirmationEmail(payload.email, emailRedirectTo);
 
     return {
       user: data.user,
       message:
         'User registered successfully. Please confirm your email if required.',
     };
+  }
+
+  async resendConfirmation(email: string) {
+    const emailRedirectTo = this.getRequiredEnv('EMAIL_CONFIRMATION_REDIRECT_URL');
+    await this.sendSignupConfirmationEmail(email, emailRedirectTo);
+    return {
+      message:
+        'If an account exists with this email, you will receive a confirmation link.',
+    };
+  }
+
+  private async sendSignupConfirmationEmail(
+    email: string,
+    emailRedirectTo: string,
+  ) {
+    const client = this.supabaseService.getClient();
+    const { error } = await client.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo },
+    });
+    if (error) {
+      throw new BadRequestException(
+        error.message || 'No se pudo enviar el correo de confirmación',
+      );
+    }
+  }
+
+  private readonly emailNotConfirmedMessage =
+    'Todavía no validaste tu cuenta. Revisá tu email para confirmarla.';
+
+  private isEmailNotConfirmedMessage(message: string) {
+    return /email not confirmed|email_not_confirmed/i.test(message);
+  }
+
+  private isGenericInvalidCredentials(message: string) {
+    return !message || /invalid (login )?credentials/i.test(message);
+  }
+
+  /**
+   * Supabase a veces oculta "email not confirmed" detrás de
+   * "Invalid login credentials". Confirmamos con admin + id local.
+   */
+  private async isAuthEmailUnconfirmed(email: string): Promise<boolean> {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return false;
+
+    const local = await this.prisma.user.findFirst({
+      where: { email: { equals: normalized, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (!local) return false;
+
+    const client = this.supabaseService.getClient();
+    const { data, error } = await client.auth.admin.getUserById(local.id);
+    if (error || !data.user) return false;
+
+    return !Boolean(data.user.email_confirmed_at ?? data.user.confirmed_at);
   }
 
   async signIn(payload: SignInDto) {
@@ -174,7 +240,33 @@ export class AuthService {
     });
 
     if (error || !data.session) {
-      throw new UnauthorizedException(error?.message ?? 'Invalid credentials');
+      const raw = error?.message ?? '';
+      if (
+        this.isEmailNotConfirmedMessage(raw) ||
+        (this.isGenericInvalidCredentials(raw) &&
+          (await this.isAuthEmailUnconfirmed(payload.email)))
+      ) {
+        throw new UnauthorizedException({
+          statusCode: 401,
+          message: this.emailNotConfirmedMessage,
+          code: 'EMAIL_NOT_CONFIRMED',
+        });
+      }
+
+      throw new UnauthorizedException(
+        this.isGenericInvalidCredentials(raw)
+          ? 'Email o contraseña incorrectos.'
+          : raw,
+      );
+    }
+
+    if (data.user?.id) {
+      await this.prisma.user
+        .updateMany({
+          where: { id: data.user.id },
+          data: { emailVerified: true },
+        })
+        .catch(() => undefined);
     }
 
     return {

@@ -28,7 +28,12 @@ type SupabaseAuthClientMock = {
     signInWithPassword: jest.Mock;
     resetPasswordForEmail: jest.Mock;
     refreshSession: jest.Mock;
-    admin: { updateUserById: jest.Mock };
+    resend: jest.Mock;
+    admin: {
+      updateUserById: jest.Mock;
+      createUser: jest.Mock;
+      getUserById: jest.Mock;
+    };
   };
 };
 
@@ -36,9 +41,21 @@ describe('AuthService', () => {
   let service: AuthService;
   let supabaseService: jest.Mocked<SupabaseService>;
   let client: SupabaseAuthClientMock;
-  let prisma: jest.Mocked<
-    Pick<PrismaService, 'user' | 'clientProfile' | 'workerProfile'>
-  >;
+  let prisma: {
+    user: {
+      upsert: jest.Mock;
+      findFirst: jest.Mock;
+      updateMany: jest.Mock;
+    };
+    clientProfile: {
+      findUnique: jest.Mock;
+      create: jest.Mock;
+    };
+    workerProfile: {
+      findUnique: jest.Mock;
+      create: jest.Mock;
+    };
+  };
   let originalEnv: NodeJS.ProcessEnv;
 
   beforeEach(() => {
@@ -54,7 +71,12 @@ describe('AuthService', () => {
         signInWithPassword: jest.fn(),
         resetPasswordForEmail: jest.fn(),
         refreshSession: jest.fn(),
-        admin: { updateUserById: jest.fn() },
+        resend: jest.fn().mockResolvedValue({ data: {}, error: null }),
+        admin: {
+          updateUserById: jest.fn(),
+          createUser: jest.fn(),
+          getUserById: jest.fn(),
+        },
       },
     };
 
@@ -63,9 +85,21 @@ describe('AuthService', () => {
     } as unknown as jest.Mocked<SupabaseService>;
 
     prisma = {
-      user: { create: jest.fn().mockResolvedValue({}) },
-      clientProfile: { create: jest.fn().mockResolvedValue({}) },
-      workerProfile: { create: jest.fn().mockResolvedValue({}) },
+      user: {
+        upsert: jest.fn().mockImplementation(({ create }) =>
+          Promise.resolve(create),
+        ),
+        findFirst: jest.fn().mockResolvedValue(null),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      clientProfile: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+      workerProfile: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
     } as unknown as jest.Mocked<
       Pick<PrismaService, 'user' | 'clientProfile' | 'workerProfile'>
     >;
@@ -93,16 +127,35 @@ describe('AuthService', () => {
 
       const user = { id: 'worker-id', email: dto.email };
 
-      client.auth.signUp.mockResolvedValue({ data: { user }, error: null });
+      client.auth.admin.createUser.mockResolvedValue({
+        data: { user },
+        error: null,
+      });
 
       await service.signUp(dto);
 
-      expect(prisma.user.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          id: 'worker-id',
-          role: UserRole.WORKER,
+      expect(client.auth.admin.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: dto.email,
+          password: dto.password,
+          email_confirm: false,
         }),
+      );
+      expect(client.auth.resend).toHaveBeenCalledWith({
+        type: 'signup',
+        email: dto.email,
+        options: {
+          emailRedirectTo: 'http://localhost:3000/confirm-email',
+        },
       });
+      expect(prisma.user.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            id: 'worker-id',
+            role: UserRole.WORKER,
+          }),
+        }),
+      );
       expect(prisma.workerProfile.create).toHaveBeenCalled();
       expect(prisma.clientProfile.create).not.toHaveBeenCalled();
     });
@@ -111,6 +164,7 @@ describe('AuthService', () => {
       const dto: SignUpDto = {
         email: 'client@example.com',
         password: 'Password123!',
+        role: UserRole.CLIENT,
         firstName: 'Luis',
         clientType: ClientType.PARTICULAR,
         city: 'Madrid',
@@ -119,10 +173,20 @@ describe('AuthService', () => {
 
       const user = { id: 'client-id', email: dto.email };
 
-      client.auth.signUp.mockResolvedValue({ data: { user }, error: null });
+      client.auth.admin.createUser.mockResolvedValue({
+        data: { user },
+        error: null,
+      });
 
       await service.signUp(dto);
 
+      expect(client.auth.resend).toHaveBeenCalledWith({
+        type: 'signup',
+        email: dto.email,
+        options: {
+          emailRedirectTo: 'http://localhost:3000/confirm-email',
+        },
+      });
       expect(prisma.clientProfile.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           user: { connect: { id: 'client-id' } },
@@ -135,14 +199,18 @@ describe('AuthService', () => {
     });
 
     it('should throw UnauthorizedException on error', async () => {
-      client.auth.signUp.mockResolvedValue({
+      client.auth.admin.createUser.mockResolvedValue({
         data: { user: null },
         error: { message: 'error' },
       });
 
-      await expect(service.signUp({} as SignUpDto)).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(
+        service.signUp({
+          email: 'fail@example.com',
+          password: 'Password123!',
+          role: UserRole.CLIENT,
+        } as SignUpDto),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
     it('should throw when EMAIL_CONFIRMATION_REDIRECT_URL is missing', async () => {
@@ -152,6 +220,7 @@ describe('AuthService', () => {
         service.signUp({
           email: 'a@b.com',
           password: 'secret1',
+          role: UserRole.CLIENT,
         } as SignUpDto),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
@@ -178,6 +247,56 @@ describe('AuthService', () => {
         accessToken: 'access',
         refreshToken: 'refresh',
         user,
+      });
+      expect(prisma.user.updateMany).toHaveBeenCalled();
+    });
+
+    it('should tell the user when the account is not confirmed yet', async () => {
+      const dto: SignInDto = {
+        email: 'pending@example.com',
+        password: 'Password123!',
+      };
+
+      client.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null, user: null },
+        error: { message: 'Invalid login credentials' },
+      });
+      prisma.user.findFirst.mockResolvedValue({ id: 'user-id' });
+      client.auth.admin.getUserById.mockResolvedValue({
+        data: {
+          user: {
+            id: 'user-id',
+            email: dto.email,
+            email_confirmed_at: null,
+            confirmed_at: null,
+          },
+        },
+        error: null,
+      });
+
+      await expect(service.signIn(dto)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'EMAIL_NOT_CONFIRMED',
+          message: expect.stringContaining('validaste tu cuenta'),
+        }),
+      });
+    });
+
+    it('should map Email not confirmed from Supabase', async () => {
+      client.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null, user: null },
+        error: { message: 'Email not confirmed' },
+      });
+
+      await expect(
+        service.signIn({
+          email: 'pending@example.com',
+          password: 'Password123!',
+        }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'EMAIL_NOT_CONFIRMED',
+        }),
       });
     });
   });

@@ -21,7 +21,14 @@ import { PrismaService } from '../../prisma/prisma.service';
 const workerProfileInclude = {
   services: true,
   identityDocuments: true,
-  subscriptions: true,
+  subscriptions: {
+    include: {
+      planCatalog: {
+        select: { name: true },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  },
   reviewsReceived: true,
   ranking: true,
 } as const;
@@ -56,6 +63,12 @@ export class AuthController {
     return this.authService.forgotPassword(body.email);
   }
 
+  @Post('resend-confirmation')
+  @HttpCode(HttpStatus.OK)
+  async resendConfirmation(@Body() body: ForgotPasswordDto) {
+    return this.authService.resendConfirmation(body.email);
+  }
+
   @Get('me')
   @UseGuards(SupabaseAuthGuard)
   async me(@CurrentUser() user: User) {
@@ -63,7 +76,15 @@ export class AuthController {
       where: { id: user.id },
       include: {
         clientProfile: {
-          include: { reviewsWritten: true },
+          include: {
+            reviewsWritten: true,
+            subscriptions: {
+              where: { isActive: true },
+              include: { planCatalog: true },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
         },
         workerProfile: {
           include: workerProfileInclude,

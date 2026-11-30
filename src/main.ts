@@ -7,6 +7,7 @@ import { listenOnAvailablePort } from './common/utils/resolve-listen-port';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log', 'debug', 'verbose'],
+    rawBody: true,
   });
 
   const corsOrigin = process.env.CORS_ORIGIN || '*';

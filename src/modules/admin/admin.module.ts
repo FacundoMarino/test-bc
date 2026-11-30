@@ -11,12 +11,17 @@ import { AdminReviewsController } from './admin-reviews.controller';
 import { AdminReviewsService } from './admin-reviews.service';
 import { AdminServicesController } from './admin-services.controller';
 import { AdminServicesService } from './admin-services.service';
+import { AdminSubscriptionsController } from './admin-subscriptions.controller';
+import { AdminSubscriptionsService } from './admin-subscriptions.service';
 import { AdminUsersController } from './admin-users.controller';
 import { AdminUsersService } from './admin-users.service';
 import { AdminVerificationsController } from './admin-verifications.controller';
 import { AdminVerificationsService } from './admin-verifications.service';
+import { BillingModule } from '../billing/billing.module';
+import { IdentityVerificationModule } from '../identity-verification/identity-verification.module';
 
 @Module({
+  imports: [BillingModule, IdentityVerificationModule],
   controllers: [
     AdminDashboardController,
     AdminVerificationsController,
@@ -24,6 +29,7 @@ import { AdminVerificationsService } from './admin-verifications.service';
     AdminServicesController,
     AdminLocationsController,
     AdminPlansController,
+    AdminSubscriptionsController,
     AdminReviewsController,
   ],
   providers: [
@@ -35,6 +41,7 @@ import { AdminVerificationsService } from './admin-verifications.service';
     AdminServicesService,
     AdminLocationsService,
     AdminPlansService,
+    AdminSubscriptionsService,
     AdminReviewsService,
   ],
 })

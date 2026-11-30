@@ -56,7 +56,18 @@ enum IdentityDocStatus {
 
 enum SubscriptionPlan {
   MONTHLY
+  SEMIANNUAL
   ANNUAL
+}
+
+enum PlanTier {
+  PROFESSIONAL
+  COMPANY
+}
+
+enum PlanAudience {
+  CLIENT
+  WORKER
 }
 
 enum SearchFilterProviderType {
@@ -101,20 +112,24 @@ model User {
 }
 
 model ClientProfile {
-  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId       String     @unique @map("user_id") @db.Uuid
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstName    String?    @map("first_name")
-  lastName     String?    @map("last_name")
-  phone        String?
-  clientType   ClientType @default(PARTICULAR) @map("client_type")
-  businessName String?    @map("business_name")
-  city         String?
-  district     String?
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz()
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String                   @unique @map("user_id") @db.Uuid
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName          String?                  @map("first_name")
+  lastName           String?                  @map("last_name")
+  phone              String?
+  clientType         ClientType               @default(PARTICULAR) @map("client_type")
+  businessName       String?                  @map("business_name")
+  city               String?
+  district           String?
+  subscriptionStatus WorkerSubscriptionStatus @default(NONE) @map("subscription_status")
+  stripeCustomerId   String?                  @unique @map("stripe_customer_id")
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz()
 
-  reviewsWritten Review[]
+  reviewsWritten  Review[]
+  subscriptions   ClientSubscription[]
+  contactUnlocks  ContactUnlock[]
 
   @@map("client_profiles")
 }
@@ -141,6 +156,8 @@ model WorkerProfile {
   reviewedAt            DateTime?                @map("reviewed_at") @db.Timestamptz()
   isActive              Boolean                  @default(true) @map("is_active")
   subscriptionStatus    WorkerSubscriptionStatus @default(NONE) @map("subscription_status")
+  isFeatured            Boolean                  @default(false) @map("is_featured")
+  stripeCustomerId      String?                  @unique @map("stripe_customer_id")
   onboardingStep        WorkerOnboardingStep     @default(PROFILE_TYPE) @map("onboarding_step")
   onboardingCompletedAt DateTime?                @map("onboarding_completed_at") @db.Timestamptz()
   experienceYears       String?                  @map("experience_years")
@@ -148,11 +165,13 @@ model WorkerProfile {
   createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz()
 
-  services          Service[]
-  identityDocuments IdentityDocument[]
-  subscriptions     Subscription[]
-  reviewsReceived   Review[]
-  ranking           Ranking?
+  services                     Service[]
+  identityDocuments            IdentityDocument[]
+  identityVerificationSessions IdentityVerificationSession[]
+  subscriptions                Subscription[]
+  reviewsReceived        Review[]
+  ranking                Ranking?
+  contactUnlocksReceived ContactUnlock[]
 
   @@map("worker_profiles")
 }
@@ -218,44 +237,127 @@ model District {
 }
 
 model PlanCatalog {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name           String
-  durationMonths Int      @map("duration_months")
-  price          Decimal  @db.Decimal(10, 2)
-  description    String?
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  id                     String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                   String
+  audience               PlanAudience @default(WORKER)
+  tier                   PlanTier     @default(PROFESSIONAL)
+  durationMonths         Int          @map("duration_months")
+  price                  Decimal      @db.Decimal(10, 2)
+  currency               String       @default("eur")
+  /// null = unlimited contact unlocks for this plan
+  contactQuota           Int?         @map("contact_quota")
+  annualDiscountPercent  Decimal?     @map("annual_discount_percent") @db.Decimal(5, 2)
+  isFeatured             Boolean      @default(false) @map("is_featured")
+  trialDays              Int          @default(0) @map("trial_days")
+  isPioneer              Boolean      @default(false) @map("is_pioneer")
+  stripeProductId        String?      @unique @map("stripe_product_id")
+  stripePriceId          String?      @unique @map("stripe_price_id")
+  description            String?
+  isActive               Boolean      @default(true) @map("is_active")
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 
+  subscriptions       Subscription[]
+  clientSubscriptions ClientSubscription[]
+
+  @@index([audience, isActive])
+  @@index([tier, isActive])
   @@map("plan_catalog")
 }
 
 model IdentityDocument {
-  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workerProfileId String            @map("worker_profile_id") @db.Uuid
-  workerProfile   WorkerProfile     @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
-  docType         IdentityDocType   @map("doc_type")
-  fileUrl         String            @map("file_url")
-  status          IdentityDocStatus @default(PENDING)
-  rejectionReason String?           @map("rejection_reason")
-  submittedAt     DateTime          @default(now()) @map("submitted_at") @db.Timestamptz()
-  reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz()
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerProfileId   String            @map("worker_profile_id") @db.Uuid
+  workerProfile     WorkerProfile     @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  docType           IdentityDocType   @map("doc_type")
+  fileUrl           String            @map("file_url")
+  namirialRequestId String?           @unique @map("namirial_request_id")
+  status            IdentityDocStatus @default(PENDING)
+  rejectionReason   String?           @map("rejection_reason")
+  submittedAt       DateTime          @default(now()) @map("submitted_at") @db.Timestamptz()
+  reviewedAt        DateTime?         @map("reviewed_at") @db.Timestamptz()
 
   @@map("identity_documents")
 }
 
+/// Sesión de captura de documento en Namirial Onboarding.
+model IdentityVerificationSession {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerProfileId   String           @map("worker_profile_id") @db.Uuid
+  workerProfile     WorkerProfile    @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  docType           IdentityDocType? @map("doc_type")
+  namirialRequestId String           @unique @map("namirial_request_id")
+  referenceId       String           @map("reference_id")
+  wizardUrl         String?          @map("wizard_url")
+  wizardExpiresAt   DateTime?        @map("wizard_expires_at") @db.Timestamptz()
+  status            String           @default("CREATED")
+  terminationReason String?          @map("termination_reason")
+  personData        Json?            @map("person_data")
+  resources         Json?
+  lastEventType     String?          @map("last_event_type")
+  lastEventAt       DateTime?        @map("last_event_at") @db.Timestamptz()
+  completedAt       DateTime?        @map("completed_at") @db.Timestamptz()
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([workerProfileId, createdAt])
+  @@map("identity_verification_sessions")
+}
+
 model Subscription {
-  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workerProfileId String           @map("worker_profile_id") @db.Uuid
-  workerProfile   WorkerProfile    @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
-  plan            SubscriptionPlan
-  price           Decimal          @db.Decimal(10, 2)
-  startsAt        DateTime         @map("starts_at") @db.Timestamptz()
-  renewsAt        DateTime?        @map("renews_at") @db.Timestamptz()
-  isActive        Boolean          @default(true) @map("is_active")
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerProfileId      String            @map("worker_profile_id") @db.Uuid
+  workerProfile        WorkerProfile     @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  planCatalogId        String?           @map("plan_catalog_id") @db.Uuid
+  planCatalog          PlanCatalog?      @relation(fields: [planCatalogId], references: [id], onDelete: SetNull)
+  plan                 SubscriptionPlan?
+  price                Decimal           @db.Decimal(10, 2)
+  currency             String            @default("eur")
+  stripeSubscriptionId String?           @unique @map("stripe_subscription_id")
+  stripeStatus         String?           @map("stripe_status")
+  startsAt             DateTime          @map("starts_at") @db.Timestamptz()
+  renewsAt             DateTime?         @map("renews_at") @db.Timestamptz()
+  currentPeriodStart   DateTime?         @map("current_period_start") @db.Timestamptz()
+  currentPeriodEnd     DateTime?         @map("current_period_end") @db.Timestamptz()
+  isActive             Boolean           @default(true) @map("is_active")
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz()
 
   @@map("subscriptions")
+}
+
+model ClientSubscription {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientProfileId      String            @map("client_profile_id") @db.Uuid
+  clientProfile        ClientProfile     @relation(fields: [clientProfileId], references: [id], onDelete: Cascade)
+  planCatalogId        String?           @map("plan_catalog_id") @db.Uuid
+  planCatalog          PlanCatalog?      @relation(fields: [planCatalogId], references: [id], onDelete: SetNull)
+  plan                 SubscriptionPlan?
+  price                Decimal           @db.Decimal(10, 2)
+  currency             String            @default("eur")
+  stripeSubscriptionId String?           @unique @map("stripe_subscription_id")
+  stripeStatus         String?           @map("stripe_status")
+  startsAt             DateTime          @map("starts_at") @db.Timestamptz()
+  renewsAt             DateTime?         @map("renews_at") @db.Timestamptz()
+  currentPeriodStart   DateTime?         @map("current_period_start") @db.Timestamptz()
+  currentPeriodEnd     DateTime?         @map("current_period_end") @db.Timestamptz()
+  isActive             Boolean           @default(true) @map("is_active")
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@map("client_subscriptions")
+}
+
+model ContactUnlock {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientProfileId String        @map("client_profile_id") @db.Uuid
+  clientProfile   ClientProfile @relation(fields: [clientProfileId], references: [id], onDelete: Cascade)
+  workerProfileId String        @map("worker_profile_id") @db.Uuid
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  unlockedAt      DateTime      @default(now()) @map("unlocked_at") @db.Timestamptz()
+
+  @@unique([clientProfileId, workerProfileId])
+  @@index([workerProfileId, unlockedAt])
+  @@index([clientProfileId, unlockedAt])
+  @@map("contact_unlocks")
 }
 
 model Review {

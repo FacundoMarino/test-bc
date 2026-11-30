@@ -136,6 +136,18 @@ export class WorkerOnboardingService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      if (dto.step === 'COMPLETED') {
+        const namirialCompleted = await tx.identityVerificationSession.findFirst({
+          where: { workerProfileId: profileId, status: 'COMPLETED' },
+          select: { id: true },
+        });
+        if (!namirialCompleted) {
+          data.onboardingStep = 'IDENTITY';
+          delete data.onboardingCompletedAt;
+          delete data.verificationStatus;
+        }
+      }
+
       if (dto.services) {
         await tx.service.deleteMany({ where: { workerProfileId: profileId } });
         const names = dto.services.map((s) => s.trim()).filter(Boolean);
@@ -150,21 +162,6 @@ export class WorkerOnboardingService {
         where: { id: profileId },
         data,
       });
-
-      if (dto.step === 'COMPLETED' && dto.identityDocType) {
-        const fileUrl =
-          typeof mergedDraft.photoUri === 'string' && mergedDraft.photoUri
-            ? mergedDraft.photoUri
-            : 'pending-upload';
-
-        await tx.identityDocument.create({
-          data: {
-            workerProfileId: profileId,
-            docType: dto.identityDocType,
-            fileUrl,
-          },
-        });
-      }
     });
 
     const updated = await this.prisma.workerProfile.findUniqueOrThrow({

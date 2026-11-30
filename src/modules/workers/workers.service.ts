@@ -3,7 +3,6 @@ import {
   Prisma,
   VerificationStatus,
   WorkerOnboardingStep,
-  WorkerSubscriptionStatus,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ListWorkersDto } from './dto/list-workers.dto';
@@ -13,6 +12,7 @@ export type WorkerListItem = {
   name: string;
   avatarUrl: string | null;
   verified: boolean;
+  featured: boolean;
   rating: number;
   reviewCount: number;
   hourlyRate: number | null;
@@ -31,8 +31,9 @@ export type WorkerAvailability = {
 export type WorkerProfileDetail = WorkerListItem & {
   aboutMe: string | null;
   experienceYears: string | null;
-  phone: string | null;
   availability: WorkerAvailability;
+  /** Contact phone is never returned on the public profile */
+  phone: null;
 };
 
 @Injectable()
@@ -43,7 +44,7 @@ export class WorkersService {
     const where: Prisma.WorkerProfileWhereInput = {
       onboardingStep: WorkerOnboardingStep.COMPLETED,
       verificationStatus: VerificationStatus.VERIFIED,
-      subscriptionStatus: WorkerSubscriptionStatus.ACTIVE,
+      isActive: true,
     };
 
     if (dto.locality) {
@@ -94,24 +95,14 @@ export class WorkersService {
         ranking: { select: { avgRating: true, reviewCount: true } },
       },
       orderBy: [
+        { isFeatured: Prisma.SortOrder.desc },
         { ranking: { avgRating: Prisma.SortOrder.desc } },
         { createdAt: Prisma.SortOrder.desc },
       ],
       take: 50,
     });
 
-    return workers.map((w) => ({
-      id: w.id,
-      name:
-        [w.firstName, w.lastName].filter(Boolean).join(' ') || 'Profesional',
-      avatarUrl: w.photoUrl,
-      verified: w.verificationStatus === VerificationStatus.VERIFIED,
-      rating: w.ranking ? Number(w.ranking.avgRating) : 0,
-      reviewCount: w.ranking?.reviewCount ?? 0,
-      hourlyRate: w.hourlyRate != null ? Number(w.hourlyRate) : null,
-      services: w.services.map((s) => s.name),
-      locality: w.locality,
-    }));
+    return workers.map((w) => this.toListItem(w));
   }
 
   async getById(id: string): Promise<WorkerProfileDetail> {
@@ -120,7 +111,7 @@ export class WorkersService {
         id,
         onboardingStep: WorkerOnboardingStep.COMPLETED,
         verificationStatus: VerificationStatus.VERIFIED,
-        subscriptionStatus: WorkerSubscriptionStatus.ACTIVE,
+        isActive: true,
       },
       include: {
         services: { select: { name: true } },
@@ -131,20 +122,38 @@ export class WorkersService {
     if (!w) throw new NotFoundException('Worker not found');
 
     return {
+      ...this.toListItem(w),
+      aboutMe: w.aboutMe,
+      experienceYears: w.experienceYears,
+      availability: (w.availability ?? {}) as WorkerAvailability,
+      phone: null,
+    };
+  }
+
+  private toListItem(w: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    photoUrl: string | null;
+    verificationStatus: VerificationStatus;
+    isFeatured: boolean;
+    hourlyRate: Prisma.Decimal | null;
+    locality: string | null;
+    services: { name: string }[];
+    ranking: { avgRating: Prisma.Decimal; reviewCount: number } | null;
+  }): WorkerListItem {
+    return {
       id: w.id,
       name:
         [w.firstName, w.lastName].filter(Boolean).join(' ') || 'Profesional',
       avatarUrl: w.photoUrl,
-      verified: true,
+      verified: w.verificationStatus === VerificationStatus.VERIFIED,
+      featured: w.isFeatured,
       rating: w.ranking ? Number(w.ranking.avgRating) : 0,
       reviewCount: w.ranking?.reviewCount ?? 0,
       hourlyRate: w.hourlyRate != null ? Number(w.hourlyRate) : null,
       services: w.services.map((s) => s.name),
       locality: w.locality,
-      aboutMe: w.aboutMe,
-      experienceYears: w.experienceYears,
-      phone: w.phone,
-      availability: (w.availability ?? {}) as WorkerAvailability,
     };
   }
 }
