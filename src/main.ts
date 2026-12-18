@@ -1,44 +1,20 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger } from '@nestjs/common';
-import { AppModule } from './app.module';
-import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { listenOnAvailablePort } from './common/utils/resolve-listen-port';
+import { AppModule, configureApp, nestLoggerLevels } from './bootstrap';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    logger: ['error', 'warn', 'log', 'debug', 'verbose'],
+    logger: nestLoggerLevels,
     rawBody: true,
   });
 
-  const corsOrigin = process.env.CORS_ORIGIN || '*';
-  app.enableCors({
-    origin: corsOrigin === '*' ? true : corsOrigin.split(','),
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  });
+  configureApp(app);
 
-  app.useGlobalInterceptors(new LoggingInterceptor());
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    }),
-  );
-
-  const { port, preferred, usedFallback } = await listenOnAvailablePort(app);
+  // Vercel inyecta PORT. En local el API sigue en 3003.
+  const port = Number(process.env.PORT) || 3003;
+  await app.listen(port);
 
   const logger = new Logger('Bootstrap');
-  if (usedFallback) {
-    logger.warn(
-      `Port ${preferred} is in use. Backend started on fallback port ${port}`,
-    );
-  }
   logger.log(`Backend auth API running on: http://localhost:${port}`);
 }
 

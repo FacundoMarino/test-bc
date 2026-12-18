@@ -1,32 +1,32 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
-
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 COPY nest-cli.json ./
 COPY tsconfig*.json ./
+COPY scripts ./scripts
 COPY src ./src
 
-RUN npx prisma generate
+RUN npm ci
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 
 COPY package*.json ./
+COPY scripts ./scripts
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
-EXPOSE 3000
+EXPOSE 3003
 
 CMD ["node", "dist/main"]

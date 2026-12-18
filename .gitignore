@@ -28,6 +28,9 @@ coverage
 .idea
 .vscode
 
+# Vercel
+.vercel
+
 # Misc
 *.tgz
 src/generated/prisma
