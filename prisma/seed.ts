@@ -76,16 +76,7 @@ async function ensureAdminUser() {
     }
 
     authUserId = existing.id;
-    const updated = await supabase.auth.admin.updateUserById(authUserId, {
-      password: ADMIN_PASSWORD,
-      email_confirm: true,
-    });
-    if (updated.error) {
-      throw new Error(
-        `Failed to update admin password: ${updated.error.message}`,
-      );
-    }
-    console.log(`Auth user already existed; password reset: ${ADMIN_EMAIL}`);
+    console.log(`Auth user already existed: ${ADMIN_EMAIL}`);
   }
 
   if (!authUserId) {
@@ -145,25 +136,46 @@ async function main() {
 
   const plans = [
     {
-      name: 'Plan Mensual',
+      name: 'Acceso Estándar',
+      audience: 'CLIENT' as const,
+      durationMonths: 1,
+      price: 5.99,
+      contactQuota: 5,
+      isFeatured: false,
+      description: 'Acceso a 5 perfiles de profesionales al mes.',
+      isActive: true,
+    },
+    {
+      name: 'Acceso Premium',
+      audience: 'CLIENT' as const,
+      durationMonths: 1,
+      price: 9.99,
+      contactQuota: null,
+      isFeatured: false,
+      description: 'Acceso ilimitado a todos los profesionales.',
+      isActive: true,
+    },
+    {
+      name: 'Básico Profesional',
+      audience: 'WORKER' as const,
+      durationMonths: 1,
+      price: 0,
+      contactQuota: 2,
+      isFeatured: false,
+      description:
+        'Perfil en el directorio con hasta 2 contactos de clientes al mes.',
+      isActive: true,
+    },
+    {
+      name: 'Profesional Pro',
+      audience: 'WORKER' as const,
       durationMonths: 1,
       price: 4.99,
-      description: 'Acceso completo a la plataforma, facturado cada mes.',
+      contactQuota: null,
+      isFeatured: true,
+      description:
+        'Contactos ilimitados y posicionamiento destacado en los listados.',
       isActive: true,
-    },
-    {
-      name: 'Plan Anual',
-      durationMonths: 12,
-      price: 2.99,
-      description: 'Ahorrá 40% pagando el año completo.',
-      isActive: true,
-    },
-    {
-      name: 'Plan Trimestral',
-      durationMonths: 3,
-      price: 3.99,
-      description: 'Ideal para probar sin comprometerte a un año.',
-      isActive: false,
     },
   ];
 
